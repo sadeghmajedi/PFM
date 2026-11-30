@@ -7417,7 +7417,7 @@ function smsRerenderKeepScroll() {
 function smsIgnoreNum(num) {
   num = String(num || ''); if (!num) return;
   var n = pendingSMSRows.filter(function(r){ return r.accNum === num && r.accMatch !== 'exact' && !r.pair; }).length;
-  if (!confirm('پیامک‌های شماره‌ی ' + toFa(num) + ' (' + toFa(n) + ' پیامک در این فایل) از این به بعد ثبت نمی‌شوند و پنهان می‌مانند — مثلاً حساب شرکت.\n\nبرای برگرداندن: در همین صفحه «نمایش» کنار پیامک‌های نادیده‌گرفته‌شده ← «دیگر نادیده نگیر».')) return;
+  if (!confirm('پیامک‌های شماره‌ی ' + toFa(num) + ' (' + toFa(n) + ' پیامک در این فایل) از این به بعد ثبت نمی‌شوند و پنهان می‌مانند.\n\nبرای برگرداندن: در همین صفحه «نمایش» کنار پیامک‌های نادیده‌گرفته‌شده ← «دیگر نادیده نگیر».')) return;
   if (!Array.isArray(DB.smsIgnore)) DB.smsIgnore = [];
   if (DB.smsIgnore.indexOf(num) === -1) DB.smsIgnore.push(num);
   saveDB();
@@ -8933,7 +8933,7 @@ function updateDateHeader() {
 // ═══════════════════════════════════════
 var VERSION_URL = 'https://sadeghmajedi.github.io/PFM/version.json';
 var UPDATE_URL  = 'https://sadeghmajedi.github.io/PFM/';
-var CURRENT_VERSION = '1.37.0';
+var CURRENT_VERSION = '1.37.1';
 
 // ── تازه‌های نسخه (v1.14.0، همان الگوی Shakhes Planner v1.17.0) ──
 // با هر بالا رفتن نسخه، یک ورودی با همان شماره‌ی CURRENT_VERSION به ابتدای این آرایه اضافه کن؛
