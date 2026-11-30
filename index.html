@@ -7402,6 +7402,48 @@ function exportPDF() {
 // ═══════════════════════════════════════
 var pendingSMSRows = [];
 var smsShowSureDups = false;   // v1.18.0: نمایش پیامک‌هایی که قطعاً قبلاً ثبت شده‌اند
+var smsShowIgnored = false;    // v1.37.0: نمایش پیامک‌های شماره‌های نادیده‌گرفته‌شده
+// v1.37.0 (درخواست صادق: پیامک حساب‌های شرکت): DB.smsIgnore = ['<رقم‌های شماره‌ی پیامک>', …] — داخل pfm_db_v3، پس در پشتیبان.
+// پیامکی که شماره‌اش در این فهرست است و با هیچ حسابی «دقیق» تطبیق نمی‌خورد، علامت ignored می‌گیرد: تیک‌نخورده، پنهان،
+// بیرون از جفت‌یابی انتقال و شمارش‌ها. تطبیق دقیق همیشه مقدم است (اگر بعداً همین شماره را روی حسابی بنویسید، دوباره خوانده می‌شود).
+function smsIgnoreList() { return Array.isArray(DB.smsIgnore) ? DB.smsIgnore : []; }
+function smsIsIgnored(num) { num = String(num || ''); return !!num && smsIgnoreList().indexOf(num) !== -1; }
+function smsRerenderKeepScroll() {
+  var listEl = document.getElementById('sms-import-list');
+  var keep = listEl ? listEl.scrollTop : 0;
+  renderSMSImportReview();
+  if (listEl) listEl.scrollTop = keep;
+}
+function smsIgnoreNum(num) {
+  num = String(num || ''); if (!num) return;
+  var n = pendingSMSRows.filter(function(r){ return r.accNum === num && r.accMatch !== 'exact' && !r.pair; }).length;
+  if (!confirm('پیامک‌های شماره‌ی ' + toFa(num) + ' (' + toFa(n) + ' پیامک در این فایل) از این به بعد ثبت نمی‌شوند و پنهان می‌مانند — مثلاً حساب شرکت.\n\nبرای برگرداندن: در همین صفحه «نمایش» کنار پیامک‌های نادیده‌گرفته‌شده ← «دیگر نادیده نگیر».')) return;
+  if (!Array.isArray(DB.smsIgnore)) DB.smsIgnore = [];
+  if (DB.smsIgnore.indexOf(num) === -1) DB.smsIgnore.push(num);
+  saveDB();
+  pendingSMSRows.forEach(function(r){
+    if (r.accNum !== num || r.accMatch === 'exact' || r.pair) return;
+    r.ignored = true; r.accMatch = null; r.bankLink = false; r.bankSug = null;
+    applySMSRowAccount(r, null);
+  });
+  smsRerenderKeepScroll();
+}
+function smsUnignoreNum(num) {
+  num = String(num || '');
+  DB.smsIgnore = smsIgnoreList().filter(function(x){ return x !== num; });
+  saveDB();
+  pendingSMSRows.forEach(function(r){
+    if (r.accNum !== num || !r.ignored) return;
+    r.ignored = false;
+    var acc = fuzzyMatchAccountByNumber(r.accNum);
+    r.accMatch = acc ? 'fuzzy' : null;
+    applySMSRowAccount(r, acc);
+  });
+  detectTransferPairs(pendingSMSRows.filter(function(r){ return !r.pair && !r.noPair && !r.dupSure && !r.ignored; }));
+  markDuplicateTransfers(pendingSMSRows);
+  computeBankSuggestions(pendingSMSRows);
+  smsRerenderKeepScroll();
+}
 
 function normalizeDigits(s) {
   if (!s) return '';
@@ -8156,7 +8198,8 @@ function processSMSContent(content) {
   pendingSMSRows = parsed.map(function(r, idx) {
     var acc = matchAccountByNumber(r.accNum);
     var accMatch = acc ? 'exact' : null;
-    if (!acc) { acc = fuzzyMatchAccountByNumber(r.accNum); if (acc) accMatch = 'fuzzy'; }
+    var ignored = !acc && smsIsIgnored(r.accNum);   // v1.37.0
+    if (!acc && !ignored) { acc = fuzzyMatchAccountByNumber(r.accNum); if (acc) accMatch = 'fuzzy'; }
     var dateISO = null, dateOK = false;
     var gDate = (r.jy && r.jm && r.jd) ? J.toGregorian(r.jy, r.jm, r.jd) : null;
     if (gDate) {
@@ -8168,7 +8211,7 @@ function processSMSContent(content) {
     var row = {
       idx: idx, accNum: r.accNum, account: acc, accMatch: accMatch, type: r.type, label: r.label || null, note: r.note || null,
       amount: r.amount, balance: r.balance, dateISO: dateISO, dateOK: dateOK,
-      gap: !!r.gap, noPair: !!r.gap
+      gap: !!r.gap, noPair: !!r.gap, ignored: ignored
     };
     applySMSRowAccount(row, acc);
     return row;
@@ -8182,19 +8225,22 @@ function processSMSContent(content) {
     if (seenKeys[k]) { r.dup = true; r.dupSure = true; r.include = false; r.dupBatch = true; }
     else seenKeys[k] = true;
   });
-  detectTransferPairs(pendingSMSRows.filter(function(r){ return !r.dupSure && !r.gap; }));
+  detectTransferPairs(pendingSMSRows.filter(function(r){ return !r.dupSure && !r.gap && !r.ignored; }));
   markDuplicateTransfers(pendingSMSRows);
   computeBankSuggestions(pendingSMSRows);   // v1.17.0
-  smsShowSureDups = false;
-  var freshCount = pendingSMSRows.filter(function(r){ return !r.dupSure; }).length;
+  smsShowSureDups = false; smsShowIgnored = false;
+  var freshCount = pendingSMSRows.filter(function(r){ return !r.dupSure && !r.ignored; }).length;
   if (pendingSMSRows.length && !freshCount) {
-    alert('همه‌ی ' + toFa(pendingSMSRows.length) + ' پیامکِ این متن یا فایل قبلاً ثبت شده‌اند. پیامک تازه‌ای نیست.');
+    var nIgn = pendingSMSRows.filter(function(r){ return r.ignored; }).length;
+    alert('پیامک تازه‌ای نیست: ' + (nIgn
+      ? toFa(pendingSMSRows.length - nIgn) + ' پیامک قبلاً ثبت شده و ' + toFa(nIgn) + ' پیامک مال شماره‌هایی است که نادیده گرفته‌اید.'
+      : 'همه‌ی ' + toFa(pendingSMSRows.length) + ' پیامکِ این متن یا فایل قبلاً ثبت شده‌اند.'));
     return;
   }
   // پیش‌فرض هوشمند: اگر تازه‌ترین پیامک هم بیش از ۳ روز قدیمی است، این یک ثبت تاریخچه است
   var newest = 0;
   pendingSMSRows.forEach(function(r){
-    if (!r.dateOK || r.dupSure) return;
+    if (!r.dateOK || r.dupSure || r.ignored) return;
     var t = new Date(r.dateISO).getTime();
     if (!isNaN(t) && t > newest) newest = t;
   });
@@ -8248,7 +8294,7 @@ function setSMSRowAccount(idx, accId) {
   if (!row) return;
   var acc = DB.accounts.find(function(a){ return a.id === accId; }) || null;
   pendingSMSRows.forEach(function(r){
-    if (r.accMatch === 'exact' || r.pair) return;
+    if (r.accMatch === 'exact' || r.pair || r.ignored) return;
     if (r.idx !== idx && r.accNum !== row.accNum) return;
     r.accMatch = acc ? 'manual' : null;
     applySMSRowAccount(r, acc);
@@ -8301,7 +8347,9 @@ function renderSMSImportReview() {
   var dupsAll = pendingSMSRows.filter(function(r){ return r.dup && r.account; }).length;
   var dups = pendingSMSRows.filter(function(r){ return r.dup && !r.dupSure; }).length;
   var sureDups = pendingSMSRows.filter(function(r){ return r.dupSure && !(r.pair && r.pair.role === 'to'); }).length;
-  var unmatched = pendingSMSRows.filter(function(r){ return !r.account; }).length;
+  var unmatched = pendingSMSRows.filter(function(r){ return !r.account && !r.ignored; }).length;
+  var ignoredN = pendingSMSRows.filter(function(r){ return r.ignored; }).length;
+  var ignoredNums = {}; pendingSMSRows.forEach(function(r){ if (r.ignored) ignoredNums[r.accNum] = 1; });
   var pairs = pendingSMSRows.filter(function(r){ return r.pair && r.pair.role==='from'; }).length;
 
   sumEl.innerHTML = 'یافت‌شده: <b>' + toFa(pendingSMSRows.length) + '</b> • قابل ثبت: <b style="color:var(--aqua-dark);">' + toFa(matched-dupsAll) + '</b>' +
@@ -8310,12 +8358,27 @@ function renderSMSImportReview() {
     (unmatched ? ' • حساب نامشخص: <b style="color:var(--danger);">' + toFa(unmatched) + '</b>' : '') +
     (sureDups ? '<div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--aqua-pale);border-radius:8px;padding:5px 8px;">' +
       '<span style="font-size:11px;">✓ ' + toFa(sureDups) + ' پیامک قبلاً ثبت شده' + (smsShowSureDups ? '' : ' و پنهان است') + '</span>' +
-      '<button id="sms-toggle-sure" style="border:none;border-radius:7px;padding:3px 9px;font-size:11px;cursor:pointer;font-family:inherit;background:rgba(0,0,0,0.07);color:var(--text-main);">' + (smsShowSureDups ? 'پنهان کن' : 'نمایش') + '</button></div>' : '');
+      '<button id="sms-toggle-sure" style="border:none;border-radius:7px;padding:3px 9px;font-size:11px;cursor:pointer;font-family:inherit;background:rgba(0,0,0,0.07);color:var(--text-main);">' + (smsShowSureDups ? 'پنهان کن' : 'نمایش') + '</button></div>' : '') +
+    (ignoredN ? '<div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--aqua-pale);border-radius:8px;padding:5px 8px;">' +
+      '<span style="font-size:11px;">🚫 ' + toFa(ignoredN) + ' پیامک از ' + toFa(Object.keys(ignoredNums).length) + ' شماره‌ی نادیده‌گرفته‌شده' + (smsShowIgnored ? '' : ' پنهان است') + '</span>' +
+      '<button id="sms-toggle-ign" style="border:none;border-radius:7px;padding:3px 9px;font-size:11px;cursor:pointer;font-family:inherit;background:rgba(0,0,0,0.07);color:var(--text-main);">' + (smsShowIgnored ? 'پنهان کن' : 'نمایش') + '</button></div>' : '');
   var tg = document.getElementById('sms-toggle-sure');
   if (tg) tg.onclick = function(){ smsShowSureDups = !smsShowSureDups; renderSMSImportReview(); };
+  var tgi = document.getElementById('sms-toggle-ign');
+  if (tgi) tgi.onclick = function(){ smsShowIgnored = !smsShowIgnored; renderSMSImportReview(); };
 
   var html = pendingSMSRows.map(function(r) {
     if (r.dupSure && !smsShowSureDups) return '';   // v1.18.0
+    if (r.ignored) {   // v1.37.0
+      if (!smsShowIgnored) return '';
+      return '<div style="padding:8px 10px;border:1px dashed rgba(0,0,0,0.15);border-radius:10px;margin-bottom:8px;opacity:0.85;">' +
+        '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;">' +
+          '<span>🚫 ' + toFa(r.accNum) + '</span>' +
+          '<span style="direction:ltr;white-space:nowrap;color:var(--text-sub);">' + (r.type === 'income' ? '+' : '-') + toFa(addCommas(r.amount)) + '</span></div>' +
+        '<div style="font-size:11px;color:var(--text-sub);margin-top:2px;">' + (r.type === 'income' ? 'واریز' : 'برداشت') + ' • ' + (r.dateOK ? J.format(r.dateISO) : 'بدون تاریخ') + '</div>' +
+        '<button data-sms-unignore="' + escHtml(r.accNum) + '" style="margin-top:6px;background:none;border:1px solid var(--border);border-radius:7px;padding:4px 10px;font-size:10px;cursor:pointer;font-family:inherit;color:var(--text-mid);">↩️ شماره‌ی ' + toFa(r.accNum) + ' را دیگر نادیده نگیر</button>' +
+      '</div>';
+    }
     // ردیف واریزِ یک جفت انتقال، داخل ردیف مبدأ نمایش داده می‌شود
     if (r.pair && r.pair.role === 'to') return '';
 
@@ -8365,7 +8428,8 @@ function renderSMSImportReview() {
             ? 'برای تطبیق خودکار در دفعه‌های بعد، شماره‌ی ' + toFa(r.accNum) + ' را در «ویرایش حساب» ← «شماره‌ی حساب یا کارت» بنویسید.'
             : 'شماره‌ی ' + toFa(r.accNum) + ' برای هیچ حسابی ثبت نشده؛ حساب را انتخاب کنید.');
       accPickHtml = '<select data-sms-acc="' + r.idx + '" class="form-input" style="margin-top:6px;padding:6px 8px;font-size:12px;height:auto;">' + opts + '</select>' +
-        '<div style="font-size:10px;color:#9a7d0a;margin-top:3px;line-height:1.6;">' + accNote + '</div>';
+        '<div style="font-size:10px;color:#9a7d0a;margin-top:3px;line-height:1.6;">' + accNote + '</div>' +
+        ((r.accMatch !== 'manual' && r.accNum) ? '<button data-sms-ignore="' + escHtml(r.accNum) + '" style="margin-top:6px;background:none;border:1px solid var(--border);border-radius:7px;padding:4px 10px;font-size:11px;cursor:pointer;font-family:inherit;color:var(--text-mid);">🚫 این شماره مال من نیست — دیگر نشان نده</button>' : '');
     }
     var dateLabel = r.dateOK ? J.format(r.dateISO) : 'بدون تاریخ';
 
@@ -8421,6 +8485,13 @@ function renderSMSImportReview() {
     sel.addEventListener('change', function(){
       setSMSRowAccount(parseInt(this.dataset.smsAcc, 10), this.value);
     });
+  });
+
+  listEl.querySelectorAll('[data-sms-ignore]').forEach(function(btn){
+    btn.addEventListener('click', function(){ smsIgnoreNum(this.dataset.smsIgnore); });
+  });
+  listEl.querySelectorAll('[data-sms-unignore]').forEach(function(btn){
+    btn.addEventListener('click', function(){ smsUnignoreNum(this.dataset.smsUnignore); });
   });
 
   listEl.querySelectorAll('[data-sms-bank]').forEach(function(btn){
@@ -8862,13 +8933,17 @@ function updateDateHeader() {
 // ═══════════════════════════════════════
 var VERSION_URL = 'https://sadeghmajedi.github.io/PFM/version.json';
 var UPDATE_URL  = 'https://sadeghmajedi.github.io/PFM/';
-var CURRENT_VERSION = '1.36.0';
+var CURRENT_VERSION = '1.37.0';
 
 // ── تازه‌های نسخه (v1.14.0، همان الگوی Shakhes Planner v1.17.0) ──
 // با هر بالا رفتن نسخه، یک ورودی با همان شماره‌ی CURRENT_VERSION به ابتدای این آرایه اضافه کن؛
 // هر مورد یک جمله‌ی کوتاه فارسی برای کاربر، نه توضیح فنی. نسخه‌ی بدون ورودی پنجره‌ای باز نمی‌کند.
 // بعد از باز شدن قفل، ورودی‌های جدیدتر از pfm_seen_version یک بار نمایش داده می‌شوند.
 var WHATS_NEW = [
+  { v:'1.37.0', items:[
+    'پیامک حساب‌های دیگر (مثلاً حساب‌های شرکت): در صفحه‌ی بررسی پیامک‌ها، زیر پیامکی که حسابش پیدا نشده، «🚫 این شماره مال من نیست» را بزنید. پیامک‌های آن شماره از این به بعد ثبت نمی‌شوند و هر بار نشان داده نمی‌شوند.',
+    'برای برگرداندن یک شماره، در همان صفحه کنار «پیامک‌های نادیده‌گرفته‌شده» دکمه‌ی «نمایش» و بعد «دیگر نادیده نگیر» را بزنید.'
+  ]},
   { v:'1.36.0', items:[
     'برگشت هزینه: برای پولی که بابت یک هزینه‌ی قبلی برمی‌گردد (مثل خسارت بیمه‌ی تکمیلی درمان)، در پنجره‌ی «دریافت» گزینه‌ی «↩️ برگشت هزینه» را انتخاب کنید. مبلغ به حساب اضافه می‌شود ولی درآمد حساب نمی‌شود و از هزینه‌ی همان دسته کم می‌شود.',
     'مبلغ برگشتی اول از هزینه‌ی ماه دریافت کم می‌شود؛ اگر هزینه‌ی آن دسته در آن ماه منفی می‌شد، از نزدیک‌ترین ماه قبلی که منفی نشود. پیش از ثبت، ماه انتخاب‌شده را در همان پنجره می‌بینید.',
