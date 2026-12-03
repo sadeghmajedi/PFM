@@ -98,7 +98,7 @@ html { height:100%; height:-webkit-fill-available; }
 .pdot.on { background:var(--text-main); border-color:var(--text-main); }
 .pkeypad { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:252px; }
 .pkey { height:60px; border-radius:13px; border:none; cursor:pointer; font-family:'Vazirmatn',sans-serif; font-size:22px; font-weight:600; background:rgba(255,255,255,0.6); color:var(--text-main); border:1px solid rgba(255,255,255,0.8); box-shadow:0 2px 8px rgba(0,0,0,0.08); transition:background-color 0.15s, transform 120ms var(--ease-out); }
-.pkey:active { background:rgba(255,255,255,0.65); transform:scale(0.96); }
+.pkey:active { background:rgba(255,255,255,0.65); transform:scale(0.93); transition-duration:0s; }   /* v1.38.1: مقدار قبلی برگشت */
 .pkey.empty { background:transparent; border:none; box-shadow:none; cursor:default; }
 .pkey.bio { cursor:pointer; display:flex; align-items:center; justify-content:center; }   /* v1.28.0: Face ID در جای خالی صفحه‌کلید */
 .pkey.bio svg { width:30px; height:30px; stroke:var(--aqua-deep); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
@@ -126,7 +126,7 @@ html { height:100%; height:-webkit-fill-available; }
 .nav-item { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px 2px 7px; cursor:pointer; color:var(--text-sub); font-size:10.5px; font-weight:500; gap:3px; border:none; background:none; font-family:inherit; transition:color 0.2s; white-space:nowrap; -webkit-tap-highlight-color:transparent; }
 /* v1.24.0: آیکون داخل یک «قرص» (pill)؛ صفحه‌ی فعال = قرص پر با رنگ اصلی و آیکون سفید */
 .nav-item svg { width:48px; height:30px; padding:4px 13px; box-sizing:border-box; border-radius:99px; stroke:currentColor; fill:none; stroke-width:1.9; transition:background-color 0.2s, stroke 0.2s, transform 0.2s; }
-.nav-item:active svg { transform:scale(0.95); }
+.nav-item:active svg { transform:scale(0.92); }   /* v1.38.1: مقدار قبلی برگشت */
 .nav-item.active { color:var(--aqua-deep); font-weight:700; }
 .nav-item.active svg { background:var(--aqua); stroke:var(--on-primary); }
 
@@ -227,13 +227,18 @@ html { height:100%; height:-webkit-fill-available; }
 .form-input[type="date"] { direction:ltr; color:var(--text-main); }
 .form-select option { background:#fff; color:var(--text-main); }
 .btn-primary { width:100%; padding:13px; background:var(--aqua); color:var(--on-primary); border:none; border-radius:var(--radius-sm); font-family:inherit; font-size:15px; font-weight:700; cursor:pointer; box-shadow:0 4px 14px rgba(46,97,113,0.3); }
-.btn-primary:active { background:var(--aqua-deep); color:#fff; transform:scale(0.97); }
-/* v1.38.0: واکنش لمس — چشمک پیش‌فرض لمس iOS در کل اپ خاموش است (-webkit-tap-highlight-color)، پس هر چیز لمس‌شدنی
-   باید :active داشته باشد. دکمه‌ها کمی کوچک می‌شوند؛ ردیف‌های تمام‌عرض زمینه می‌گیرند (box-shadow زمینه را بدون تغییر چیدمان پهن‌تر می‌کند). */
-.btn-primary, .btn-secondary, .chip, .ptab, .add-btn, .export-fab, .rep-more { transition:transform 160ms var(--ease-out), background-color 0.15s, color 0.15s, border-color 0.15s; }
-.btn-secondary:active, .chip:active, .ptab:active, .add-btn:active, .export-fab:active, .rep-more:active { transform:scale(0.97); }
-.btn-secondary:active { background:var(--aqua-pale); }
+.btn-primary:active { background:var(--aqua-deep); color:#fff; transform:translateY(2px); box-shadow:0 1px 3px rgba(46,97,113,0.3); }
+/* v1.38.1 (گزارش صادق: «دکمه‌ها حس فرو رفتن نمی‌دهند»): کوچک شدن v1.38.0 (scale 0.97 با ۱۶۰ms) کنار گذاشته شد.
+   حالا دکمه «فرو می‌رود» — مثل دکمه‌های داشبورد: پایین رفتن + سایه‌ی کمتر + زمینه‌ی تیره‌تر.
+   فشردن بی‌درنگ است (transition-duration:0 در :active) چون لمس کوتاه آیفون حدود ۱۰۰ms است و با ۱۶۰ms اثر دیده نمی‌شد؛
+   برگشت نرم با ۱۵۰ms. چشمک لمس iOS در کل اپ خاموش است، پس هر چیز لمس‌شدنی باید :active داشته باشد. */
+.btn-primary, .btn-secondary, .chip, .ptab, .add-btn, .export-fab, .rep-more { transition:transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out), background-color 0.15s, color 0.15s, border-color 0.15s; }
+.btn-primary:active, .btn-secondary:active, .chip:active, .ptab:active, .add-btn:active, .export-fab:active, .rep-more:active { transition-duration:0s; }
+.btn-secondary:active { background:#E3EAED; transform:translateY(2px); box-shadow:inset 0 2px 3px rgba(30,43,49,0.12); }
+.chip:active, .ptab:active, .rep-more:active { transform:translateY(1px); box-shadow:inset 0 1px 3px rgba(30,43,49,0.18); filter:brightness(0.94); }
+.add-btn:active, .export-fab:active { transform:translateY(2px); box-shadow:none; background:var(--aqua-deep); }
 .settings-item, .as-item, .gi-row { transition:background-color 0.15s, box-shadow 0.15s; }
+.settings-item:active, .as-item:not(.off):active, .gi-row:active { transition-duration:0s; }
 .settings-item:active, .as-item:not(.off):active, .gi-row:active { background:var(--aqua-pale); box-shadow:0 0 0 4px var(--aqua-pale); border-radius:8px; }   /* گردی فقط هنگام لمس، تا خط جداکننده‌ی ردیف‌ها خمیده نشود */
 .btn-secondary { width:100%; padding:11px; background:#fff; color:var(--text-mid); border:1.5px solid var(--border); border-radius:var(--radius-sm); font-family:inherit; font-size:13px; cursor:pointer; margin-top:7px; }
 
@@ -8952,7 +8957,7 @@ function updateDateHeader() {
 // ═══════════════════════════════════════
 var VERSION_URL = 'https://sadeghmajedi.github.io/PFM/version.json';
 var UPDATE_URL  = 'https://sadeghmajedi.github.io/PFM/';
-var CURRENT_VERSION = '1.38.0';
+var CURRENT_VERSION = '1.38.1';
 
 // ── تازه‌های نسخه (v1.14.0، همان الگوی Shakhes Planner v1.17.0) ──
 // با هر بالا رفتن نسخه، یک ورودی با همان شماره‌ی CURRENT_VERSION به ابتدای این آرایه اضافه کن؛
@@ -9486,6 +9491,8 @@ function doUpdate() {
 // ═══════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════
+// v1.38.1: در Safari آیفون، :active روی لمس فقط وقتی مطمئن اعمال می‌شود که شنونده‌ی touchstart وجود داشته باشد (روش شناخته‌شده؛ روی آیفون تأیید نشده).
+document.addEventListener('touchstart', function(){}, { passive: true });
 loadDB();
 updateDateHeader();
 setTimeout(autoBackupTick, 1500);   // v1.13.0: نسخه‌ی روزانه — بعد از بارگذاری داده، مستقل از قفل
