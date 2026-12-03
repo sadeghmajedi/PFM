@@ -50,6 +50,10 @@
   --nav-h: 62px;   /* v1.24.0: نوار پایین بزرگ‌تر (قبلاً 52) */
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
+  /* v1.38.0: منحنی‌های حرکت (اصول طراحی Emil Kowalski) — منحنی‌های پیش‌فرض CSS ضعیف‌اند */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
 body { font-family:'Vazirmatn',sans-serif; background:var(--bg); font-size:14px; color:var(--text-main); height:100%; overflow:hidden; }
@@ -90,11 +94,11 @@ html { height:100%; height:-webkit-fill-available; }
 .lock-app-name { font-size:26px; font-weight:700; color:var(--text-main); margin-top:16px; margin-bottom:5px; text-align:center; }
 .lock-sub { font-size:13px; color:rgba(30,43,49,0.85); margin-bottom:24px; text-align:center; }
 .pdots { display:flex; gap:14px; margin-bottom:24px; }
-.pdot { width:14px; height:14px; border-radius:50%; border:2px solid rgba(30,43,49,0.4); background:transparent; transition:all 0.2s; }
+.pdot { width:14px; height:14px; border-radius:50%; border:2px solid rgba(30,43,49,0.4); background:transparent; transition:background-color 0.2s, border-color 0.2s; }
 .pdot.on { background:var(--text-main); border-color:var(--text-main); }
 .pkeypad { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:252px; }
-.pkey { height:60px; border-radius:13px; border:none; cursor:pointer; font-family:'Vazirmatn',sans-serif; font-size:22px; font-weight:600; background:rgba(255,255,255,0.6); color:var(--text-main); border:1px solid rgba(255,255,255,0.8); box-shadow:0 2px 8px rgba(0,0,0,0.08); transition:all 0.15s; }
-.pkey:active { background:rgba(255,255,255,0.65); transform:scale(0.93); }
+.pkey { height:60px; border-radius:13px; border:none; cursor:pointer; font-family:'Vazirmatn',sans-serif; font-size:22px; font-weight:600; background:rgba(255,255,255,0.6); color:var(--text-main); border:1px solid rgba(255,255,255,0.8); box-shadow:0 2px 8px rgba(0,0,0,0.08); transition:background-color 0.15s, transform 120ms var(--ease-out); }
+.pkey:active { background:rgba(255,255,255,0.65); transform:scale(0.96); }
 .pkey.empty { background:transparent; border:none; box-shadow:none; cursor:default; }
 .pkey.bio { cursor:pointer; display:flex; align-items:center; justify-content:center; }   /* v1.28.0: Face ID در جای خالی صفحه‌کلید */
 .pkey.bio svg { width:30px; height:30px; stroke:var(--aqua-deep); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
@@ -122,7 +126,7 @@ html { height:100%; height:-webkit-fill-available; }
 .nav-item { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px 2px 7px; cursor:pointer; color:var(--text-sub); font-size:10.5px; font-weight:500; gap:3px; border:none; background:none; font-family:inherit; transition:color 0.2s; white-space:nowrap; -webkit-tap-highlight-color:transparent; }
 /* v1.24.0: آیکون داخل یک «قرص» (pill)؛ صفحه‌ی فعال = قرص پر با رنگ اصلی و آیکون سفید */
 .nav-item svg { width:48px; height:30px; padding:4px 13px; box-sizing:border-box; border-radius:99px; stroke:currentColor; fill:none; stroke-width:1.9; transition:background-color 0.2s, stroke 0.2s, transform 0.2s; }
-.nav-item:active svg { transform:scale(0.92); }
+.nav-item:active svg { transform:scale(0.95); }
 .nav-item.active { color:var(--aqua-deep); font-weight:700; }
 .nav-item.active svg { background:var(--aqua); stroke:var(--on-primary); }
 
@@ -184,7 +188,7 @@ html { height:100%; height:-webkit-fill-available; }
 .fund-name { font-size:13px; font-weight:600; color:var(--text-main); }
 .fund-bal { font-size:14px; font-weight:700; color:var(--aqua-dark); direction:ltr; }
 .fund-bar-wrap { background:var(--aqua-pale); border-radius:99px; height:4px; overflow:hidden; }
-.fund-bar-fill { background:linear-gradient(90deg,var(--accent-light),var(--aqua)); height:100%; border-radius:99px; transition:width 0.6s; }
+.fund-bar-fill { background:linear-gradient(90deg,var(--accent-light),var(--aqua)); height:100%; border-radius:99px; }
 .fund-meta { display:flex; justify-content:space-between; margin-top:5px; font-size:10px; color:var(--text-sub); }
 
 /* ── NET-WORTH ACTION BUTTONS ── */
@@ -223,19 +227,27 @@ html { height:100%; height:-webkit-fill-available; }
 .form-input[type="date"] { direction:ltr; color:var(--text-main); }
 .form-select option { background:#fff; color:var(--text-main); }
 .btn-primary { width:100%; padding:13px; background:var(--aqua); color:var(--on-primary); border:none; border-radius:var(--radius-sm); font-family:inherit; font-size:15px; font-weight:700; cursor:pointer; box-shadow:0 4px 14px rgba(46,97,113,0.3); }
-.btn-primary:active { background:var(--aqua-deep); color:#fff; }
+.btn-primary:active { background:var(--aqua-deep); color:#fff; transform:scale(0.97); }
+/* v1.38.0: واکنش لمس — چشمک پیش‌فرض لمس iOS در کل اپ خاموش است (-webkit-tap-highlight-color)، پس هر چیز لمس‌شدنی
+   باید :active داشته باشد. دکمه‌ها کمی کوچک می‌شوند؛ ردیف‌های تمام‌عرض زمینه می‌گیرند (box-shadow زمینه را بدون تغییر چیدمان پهن‌تر می‌کند). */
+.btn-primary, .btn-secondary, .chip, .ptab, .add-btn, .export-fab, .rep-more { transition:transform 160ms var(--ease-out), background-color 0.15s, color 0.15s, border-color 0.15s; }
+.btn-secondary:active, .chip:active, .ptab:active, .add-btn:active, .export-fab:active, .rep-more:active { transform:scale(0.97); }
+.btn-secondary:active { background:var(--aqua-pale); }
+.settings-item, .as-item, .gi-row { transition:background-color 0.15s, box-shadow 0.15s; }
+.settings-item:active, .as-item:not(.off):active, .gi-row:active { background:var(--aqua-pale); box-shadow:0 0 0 4px var(--aqua-pale); border-radius:8px; }   /* گردی فقط هنگام لمس، تا خط جداکننده‌ی ردیف‌ها خمیده نشود */
 .btn-secondary { width:100%; padding:11px; background:#fff; color:var(--text-mid); border:1.5px solid var(--border); border-radius:var(--radius-sm); font-family:inherit; font-size:13px; cursor:pointer; margin-top:7px; }
 
 /* ── MODAL ── */
 .modal-overlay { display:none; position:fixed; inset:0; background:rgba(30,43,49,0.3); backdrop-filter:blur(4px); z-index:500; align-items:flex-end; }
-.modal-overlay.open { display:flex; }
+.modal-overlay.open { display:flex; animation:ovIn 220ms var(--ease-out); }
+@keyframes ovIn { from { background-color:rgba(30,43,49,0); backdrop-filter:blur(0); } }   /* v1.38.0: پس‌زمینه محو وارد می‌شود، نه یک‌باره */
 /* v1.29.0: میانبر «+» کنار دسته‌بندی در پنجره‌ی دریافت/پرداخت */
 #modal-cats-exp, #modal-cats-inc { z-index:510; }
 #modal-cat-edit { z-index:515; }
 .cat-lbl { display:flex; align-items:center; justify-content:space-between; }
 .cat-add { width:32px; height:32px; border-radius:50%; border:1.5px solid var(--aqua); background:var(--aqua-pale); color:var(--aqua); font-family:inherit; font-size:18px; font-weight:700; line-height:1; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
 .cat-add:active { background:var(--aqua); color:var(--on-primary); }
-.modal-sheet { background:#fff; border-radius:22px 22px 0 0; padding:18px 16px calc(18px + var(--safe-bottom)); width:100%; max-height:92vh; overflow-y:auto; animation:su 0.3s ease; box-shadow:0 -4px 32px rgba(0,0,0,0.1); }
+.modal-sheet { background:#fff; border-radius:22px 22px 0 0; padding:18px 16px calc(18px + var(--safe-bottom)); width:100%; max-height:92vh; overflow-y:auto; animation:su 0.35s var(--ease-drawer); box-shadow:0 -4px 32px rgba(0,0,0,0.1); }
 @keyframes su{from{transform:translateY(100%)}to{transform:translateY(0)}}
 .modal-handle { width:36px; height:4px; background:var(--border-aqua); border-radius:99px; margin:0 auto 14px; }
 .modal-title { font-size:15px; font-weight:700; color:var(--aqua-deep); margin-bottom:16px; }
@@ -298,6 +310,13 @@ body.demo-on .top-bar { padding-top:12px; }   /* v1.34.1: فاصله‌ی امن
 .tour-card.nudge { animation:tour-nudge .35s; }
 @keyframes tour-nudge { 0%,100% { transform:translateX(0); } 30% { transform:translateX(-6px); } 70% { transform:translateX(6px); } }
 @media (prefers-reduced-motion: reduce) { .tour-hole { transition:none; } .tour-card.nudge { animation:none; } }
+/* v1.38.0: «کاهش حرکت» آیفون — بدون جابه‌جایی، فقط محو شدن */
+@keyframes rmFade { from { opacity:0; } }
+@media (prefers-reduced-motion: reduce) {
+  .modal-sheet { animation:rmFade 0.2s ease; }
+  #updateFab { animation:none !important; }
+  #splash.out { transform:none; }
+}
 /* v1.32.0: زکات */
 .zk-sec { font-size:12px; font-weight:700; color:var(--aqua-deep); margin:10px 0 4px; }
 .zk-row { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:6px 0; border-bottom:1px dashed var(--border); font-size:12.5px; color:var(--text-main); }
@@ -326,7 +345,7 @@ body.demo-on .top-bar { padding-top:12px; }   /* v1.34.1: فاصله‌ی امن
 .gc-check.bad { background:#FDF0EE; border:1px solid #F2C9C2; color:#7A2B20; }
 .gc-check ul { margin:4px 0 0; padding-right:18px; }
 .chips { display:flex; flex-wrap:wrap; gap:7px; margin-bottom:12px; }
-.chip { padding:6px 12px; border-radius:99px; font-size:11px; font-weight:500; background:var(--aqua-pale); color:var(--text-main); border:1px solid var(--border-aqua); cursor:pointer; transition:all 0.15s; }
+.chip { padding:6px 12px; border-radius:99px; font-size:11px; font-weight:500; background:var(--aqua-pale); color:var(--text-main); border:1px solid var(--border-aqua); cursor:pointer; transition:transform 160ms var(--ease-out), background-color 0.15s, color 0.15s, border-color 0.15s; }
 .chip.sel { background:var(--aqua); color:var(--on-primary); border-color:var(--aqua); font-weight:700; }
 
 /* ── LIST ── */
@@ -346,7 +365,7 @@ body.demo-on .top-bar { padding-top:12px; }   /* v1.34.1: فاصله‌ی امن
 .bar-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
 .bar-label { font-size:11px; color:var(--text-main); width:72px; flex-shrink:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .bar-wrap { flex:1; background:var(--aqua-pale); border-radius:99px; height:7px; overflow:hidden; }
-.bar-fill { background:linear-gradient(90deg,var(--accent-light),var(--aqua)); height:100%; border-radius:99px; transition:width 0.6s; }
+.bar-fill { background:linear-gradient(90deg,var(--accent-light),var(--aqua)); height:100%; border-radius:99px; }
 .bar-val { font-size:10px; color:var(--text-sub); width:55px; text-align:left; direction:ltr; flex-shrink:0; }
 
 /* ── PERIOD TABS ── */
@@ -904,7 +923,7 @@ body.demo-on .top-bar { padding-top:12px; }   /* v1.34.1: فاصله‌ی امن
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>تنظیمات
   </button>
 </nav>
-<div id="updateFab" onclick="doUpdate()" style="display:none;position:fixed;bottom:calc(var(--nav-h) + var(--safe-bottom) + 14px);left:50%;transform:translateX(-50%);z-index:300;height:34px;padding:0 16px;background:#27AE60;border-radius:99px;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:12px;font-weight:700;color:white;box-shadow:0 4px 14px rgba(39,174,96,0.45);animation:pulse-green 2s infinite;font-family:'Vazirmatn',sans-serif;white-space:nowrap;">🔄 نسخه جدید — به‌روزرسانی</div>
+<div id="updateFab" onclick="doUpdate()" style="display:none;position:fixed;bottom:calc(var(--nav-h) + var(--safe-bottom) + 14px);left:50%;transform:translateX(-50%);z-index:300;height:34px;padding:0 16px;background:#27AE60;border-radius:99px;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-size:12px;font-weight:700;color:white;box-shadow:0 4px 14px rgba(39,174,96,0.45);animation:pulse-green 2s 3;font-family:'Vazirmatn',sans-serif;white-space:nowrap;">🔄 نسخه جدید — به‌روزرسانی</div>
 <!-- v1.33.0: راهنمای اپ (تور) -->
 <div id="tour" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
   <div class="tour-block" onclick="tourNudge()"></div>
@@ -8933,13 +8952,17 @@ function updateDateHeader() {
 // ═══════════════════════════════════════
 var VERSION_URL = 'https://sadeghmajedi.github.io/PFM/version.json';
 var UPDATE_URL  = 'https://sadeghmajedi.github.io/PFM/';
-var CURRENT_VERSION = '1.37.1';
+var CURRENT_VERSION = '1.38.0';
 
 // ── تازه‌های نسخه (v1.14.0، همان الگوی Shakhes Planner v1.17.0) ──
 // با هر بالا رفتن نسخه، یک ورودی با همان شماره‌ی CURRENT_VERSION به ابتدای این آرایه اضافه کن؛
 // هر مورد یک جمله‌ی کوتاه فارسی برای کاربر، نه توضیح فنی. نسخه‌ی بدون ورودی پنجره‌ای باز نمی‌کند.
 // بعد از باز شدن قفل، ورودی‌های جدیدتر از pfm_seen_version یک بار نمایش داده می‌شوند.
 var WHATS_NEW = [
+  { v:'1.38.0', items:[
+    'دکمه‌ها و ردیف‌های اپ حالا هنگام لمس واکنش نشان می‌دهند، و پنجره‌ها نرم‌تر باز می‌شوند.',
+    'اگر در تنظیمات آیفون «کاهش حرکت» (Reduce Motion) را روشن کرده باشید، پنجره‌ها بدون جابه‌جایی و فقط با محو شدن باز می‌شوند.'
+  ]},
   { v:'1.37.0', items:[
     'پیامک حساب‌های دیگر (مثلاً حساب‌های شرکت): در صفحه‌ی بررسی پیامک‌ها، زیر پیامکی که حسابش پیدا نشده، «🚫 این شماره مال من نیست» را بزنید. پیامک‌های آن شماره از این به بعد ثبت نمی‌شوند و هر بار نشان داده نمی‌شوند.',
     'برای برگرداندن یک شماره، در همان صفحه کنار «پیامک‌های نادیده‌گرفته‌شده» دکمه‌ی «نمایش» و بعد «دیگر نادیده نگیر» را بزنید.'
