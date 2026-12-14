@@ -1,7 +1,8 @@
 // PFM Service Worker — پشتیبانی آفلاین
 // Copyright (c) 2026 Seyed Sadegh Majedi. All rights reserved. See LICENSE.
-var CACHE_NAME = 'pfm-cache-v1.38.1';
-var SHARE_CACHE = 'pfm-share';   // v1.20.0: متن اشتراک‌گذاری‌شده (اندروید) تا صفحه آن را بخواند
+var CACHE_NAME = 'pfm-cache-v1.38.2';
+var SHARE_CACHE = 'pfm-share';
+var NET_TIMEOUT_MS = 4000;   // v1.38.2: حداکثر انتظار برای شبکه پیش از نشان دادن نسخه‌ی کش‌شده   // v1.20.0: متن اشتراک‌گذاری‌شده (اندروید) تا صفحه آن را بخواند
 var CACHE_FILES = [
   './',
   './index.html',
@@ -73,19 +74,37 @@ self.addEventListener('fetch', function(event) {
     return;
   }
 
-  event.respondWith(
-    fetch(event.request).then(function(response) {
-      if (response && response.status === 200 && event.request.method === 'GET') {
-        var responseClone = response.clone();
-        caches.open(CACHE_NAME).then(function(cache) {
-          cache.put(event.request, responseClone);
-        });
-      }
-      return response;
-    }).catch(function() {
-      return caches.match(event.request).then(function(cached) {
-        return cached || caches.match('./index.html');
-      });
-    })
-  );
+  // v1.38.2 (گزارش صادق: صفحه‌ی سفید): قبلاً «اول شبکه» بدون مهلت بود؛ اگر اینترنت وصل ولی راکد باشد
+  // (اختلال یا فیلتر — درخواست نه جواب می‌گیرد نه خطا می‌دهد)، صفحه تا ابد سفید می‌ماند و کش هیچ‌وقت استفاده نمی‌شد.
+  // حالا: اگر شبکه تا NET_TIMEOUT_MS سرآیند پاسخ را نداد و نسخه‌ی کش‌شده هست، همان نشان داده می‌شود؛
+  // دریافت از شبکه در پس‌زمینه ادامه می‌یابد و اگر رسید کش را به‌روز می‌کند. خطای شبکه = کش (مثل قبل).
+  var req = event.request;
+  var settled = false;
+  var net = fetch(req).then(function(response) {
+    if (response && response.status === 200 && req.method === 'GET') {
+      var responseClone = response.clone();
+      caches.open(CACHE_NAME).then(function(cache) { cache.put(req, responseClone); });
+    }
+    return response;
+  });
+  var fromCache = function() {
+    return caches.match(req).then(function(cached) {
+      return cached || caches.match('./index.html');
+    });
+  };
+  event.respondWith(new Promise(function(resolve) {
+    net.then(function(r) {
+      if (!settled) { settled = true; resolve(r); }
+    }, function() {
+      fromCache().then(function(c) { if (!settled) { settled = true; resolve(c || Response.error()); } });
+    });
+    setTimeout(function() {
+      if (settled) return;
+      // فقط نسخه‌ی کش‌شده‌ی همین درخواست (برای صفحه: index.html)؛ چیزی که کش نشده (مثل فونت بیرونی) منتظر شبکه می‌ماند
+      caches.match(req).then(function(c) {
+        return c || (req.mode === 'navigate' ? caches.match('./index.html') : null);
+      }).then(function(c) { if (c && !settled) { settled = true; resolve(c); } });
+    }, NET_TIMEOUT_MS);
+  }));
+  event.waitUntil(net.catch(function() {}));
 });
