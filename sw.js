@@ -1,8 +1,8 @@
 // PFM Service Worker — پشتیبانی آفلاین
 // Copyright (c) 2026 Seyed Sadegh Majedi. All rights reserved. See LICENSE.
-var CACHE_NAME = 'pfm-cache-v1.38.2';
-var SHARE_CACHE = 'pfm-share';
-var NET_TIMEOUT_MS = 4000;   // v1.38.2: حداکثر انتظار برای شبکه پیش از نشان دادن نسخه‌ی کش‌شده   // v1.20.0: متن اشتراک‌گذاری‌شده (اندروید) تا صفحه آن را بخواند
+var CACHE_NAME = 'pfm-cache-v1.38.3';
+var SHARE_CACHE = 'pfm-share';   // v1.20.0: متن اشتراک‌گذاری‌شده (اندروید) تا صفحه آن را بخواند
+var NET_TIMEOUT_MS = 4000;   // v1.38.2: حداکثر انتظار برای شبکه پیش از نشان دادن نسخه‌ی کش‌شده
 var CACHE_FILES = [
   './',
   './index.html',
@@ -71,6 +71,39 @@ self.addEventListener('fetch', function(event) {
         return caches.match(event.request);
       })
     );
+    return;
+  }
+
+  // v1.38.3 — فونت Vazirmatn از Google Fonts. قبلاً پاسخ آن opaque بود و هرگز کش نمی‌شد؛ با اینترنت راکد
+  // درخواست CSS فونت (که در head بود و نمایش را نگه می‌داشت) تا ابد منتظر می‌ماند و صفحه حتی با v1.38.2 سفید می‌ماند.
+  // حالا: اول کش (و به‌روزرسانی در پس‌زمینه)؛ اگر کش نبود، شبکه تا NET_TIMEOUT_MS و بعد CSS خالی (= فونت پیش‌فرض).
+  var fhost = new URL(url).hostname;
+  if (event.request.method === 'GET' && (fhost === 'fonts.googleapis.com' || fhost === 'fonts.gstatic.com')) {
+    var origReq = event.request;
+    var fnet = fetch(new Request(url, { mode: 'cors', credentials: 'omit' }))
+      .catch(function() { return fetch(origReq); })   // اگر CORS نپذیرفت، همان درخواست اصلی (کش نمی‌شود)
+      .then(function(r) {
+        if (r && r.status === 200) {
+          var rc = r.clone();
+          caches.open(CACHE_NAME).then(function(cache) { cache.put(url, rc); });
+        }
+        return r;
+      });
+    event.respondWith(caches.match(url).then(function(cached) {
+      if (cached) return cached;
+      return new Promise(function(resolve) {
+        var done = false;
+        var giveUp = function() {
+          if (done) return; done = true;
+          resolve(fhost === 'fonts.googleapis.com'
+            ? new Response('', { headers: { 'Content-Type': 'text/css' } })
+            : Response.error());
+        };
+        fnet.then(function(r) { if (!done) { done = true; resolve(r); } }, giveUp);
+        setTimeout(giveUp, NET_TIMEOUT_MS);
+      });
+    }));
+    event.waitUntil(fnet.catch(function() {}));
     return;
   }
 

@@ -17,7 +17,8 @@
 <meta name="theme-color" content="#2E6171">
 <title>مدیریت مالی شخصی</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<!-- v1.38.3: فونت نمایش را نگه نمی‌دارد (با اینترنت راکد صفحه سفید می‌ماند) — اول با media=print و بعد از بارگذاری all -->
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root {
   /* v1.10.0: پالت جدید (coolors.co/palette/2e6171-556f7a-798086-b79fad-d4afcd)
@@ -8957,13 +8958,17 @@ function updateDateHeader() {
 // ═══════════════════════════════════════
 var VERSION_URL = 'https://sadeghmajedi.github.io/PFM/version.json';
 var UPDATE_URL  = 'https://sadeghmajedi.github.io/PFM/';
-var CURRENT_VERSION = '1.38.2';
+var CURRENT_VERSION = '1.38.3';
 
 // ── تازه‌های نسخه (v1.14.0، همان الگوی Shakhes Planner v1.17.0) ──
 // با هر بالا رفتن نسخه، یک ورودی با همان شماره‌ی CURRENT_VERSION به ابتدای این آرایه اضافه کن؛
 // هر مورد یک جمله‌ی کوتاه فارسی برای کاربر، نه توضیح فنی. نسخه‌ی بدون ورودی پنجره‌ای باز نمی‌کند.
 // بعد از باز شدن قفل، ورودی‌های جدیدتر از pfm_seen_version یک بار نمایش داده می‌شوند.
 var WHATS_NEW = [
+  { v:'1.38.3', items:[
+    'اصلاح دوم صفحه‌ی سفید: اگر فونت اپ (از سایت گوگل) با اینترنت مختل نرسد، اپ دیگر منتظر آن نمی‌ماند و با فونت پیش‌فرض باز می‌شود.',
+    'فونت اپ حالا روی گوشی ذخیره می‌شود تا بدون اینترنت هم درست دیده شود.'
+  ]},
   { v:'1.38.2', items:[
     'اگر اینترنت وصل ولی بسیار کند یا مختل باشد، اپ دیگر روی صفحه‌ی سفید نمی‌ماند و بعد از چند ثانیه با آخرین نسخه‌ی ذخیره‌شده روی گوشی باز می‌شود.'
   ]},
