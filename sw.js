@@ -1,6 +1,6 @@
 // PFM Service Worker — پشتیبانی آفلاین
 // Copyright (c) 2026 Seyed Sadegh Majedi. All rights reserved. See LICENSE.
-var CACHE_NAME = 'pfm-cache-v1.38.3';
+var CACHE_NAME = 'pfm-cache-v1.39.0';
 var SHARE_CACHE = 'pfm-share';   // v1.20.0: متن اشتراک‌گذاری‌شده (اندروید) تا صفحه آن را بخواند
 var NET_TIMEOUT_MS = 4000;   // v1.38.2: حداکثر انتظار برای شبکه پیش از نشان دادن نسخه‌ی کش‌شده
 var CACHE_FILES = [

@@ -1078,6 +1078,7 @@ body.demo-on .top-bar { padding-top:12px; }   /* v1.34.1: فاصله‌ی امن
     <div class="form-group"><label class="form-label">نوع</label><select class="form-select" id="loan-type" onchange="updateLoanTypeUI()"><option value="given">قرض دادم (طلبکارم)</option><option value="taken">قرض گرفتم (بدهکارم)</option></select></div>
     <div class="form-group"><label class="form-label">طرف حساب</label><input type="text" class="form-input" id="loan-party" placeholder="نام شخص یا شرکت"></div>
     <div class="form-group"><label class="form-label">مبلغ (ریال)</label><input type="text" inputmode="numeric" class="form-input" id="loan-amount" placeholder="مثال: 10,000,000" oninput="sanitizeNumberInput(this)"></div>
+    <div class="form-group" id="loan-fee-wrap"><label class="form-label">کارمزد بانک (اختیاری، جدا از مبلغ قرض)</label><input type="text" inputmode="numeric" class="form-input" id="loan-fee" placeholder="مثلاً کارمزد انتقال پایا یا کارت‌به‌کارت" oninput="sanitizeNumberInput(this)"></div>
     <div class="form-group"><label class="form-label">تاریخ</label><input type="date" class="form-input" id="loan-date"></div>
     <div class="form-group"><label class="form-label" id="loan-acc-label">پرداخت از حساب</label><select class="form-select" id="loan-account"></select></div>
     <div class="form-group"><label class="form-label">توضیحات (اختیاری)</label><input type="text" class="form-input" id="loan-note" placeholder="توضیح مختصر..."></div>
@@ -3219,6 +3220,7 @@ function openLoanModal() {
   document.getElementById('loan-type').value = 'given';
   document.getElementById('loan-party').value = '';
   document.getElementById('loan-amount').value = '';
+  document.getElementById('loan-fee').value = '';
   document.getElementById('loan-note').value = '';
   document.getElementById('loan-date').value = todayGregorian();
   document.getElementById('loan-account').innerHTML = loanAccountOptions();
@@ -3230,6 +3232,7 @@ function updateLoanTypeUI() {
   var type = document.getElementById('loan-type').value;
   var accLabel = document.getElementById('loan-acc-label');
   var hint = document.getElementById('loan-hint');
+  document.getElementById('loan-fee-wrap').style.display = (type === 'given') ? 'block' : 'none';
   if (type === 'given') {
     accLabel.textContent = 'پرداخت از حساب';
     hint.innerHTML = '💡 این مبلغ از حساب انتخابی کسر می‌شود، ولی جزو هزینه‌ها شمرده نمی‌شود — به‌عنوان طلب ثبت می‌گردد.';
@@ -3251,14 +3254,16 @@ function submitLoan() {
   if (!party) { alert('طرف حساب را وارد کنید'); return; }
   if (!amount || amount <= 0) { alert('مبلغ را وارد کنید'); return; }
   if (!accountId) { alert('لطفاً حساب را انتخاب کنید'); return; }
+  var fee = (type === 'given') ? loanFeeValue('loan-fee') : 0;
+  if (isNaN(fee)) { alert('کارمزد معتبر نیست'); return; }
 
   var acc = DB.accounts.find(function(a){ return a.id===accountId; });
   var cur = acc ? acc.currency : 'IRR';
 
-  // برای قرض دادن، موجودی حساب باید کافی باشد
+  // برای قرض دادن، موجودی حساب باید کافی باشد (با کارمزد)
   if (type === 'given') {
-    if (acc && getAccountBalance(accountId) < amount) {
-      alert('موجودی حساب «' + acc.name + '» کافی نیست.\nکمبود: ' + toCurrency(amount - getAccountBalance(accountId), cur) + ' ' + curLabel(cur));
+    if (acc && getAccountBalance(accountId) < amount + fee) {
+      alert('موجودی حساب «' + acc.name + '» کافی نیست.\nکمبود: ' + toCurrency(amount + fee - getAccountBalance(accountId), cur) + ' ' + curLabel(cur));
       return;
     }
   }
@@ -3278,6 +3283,7 @@ function submitLoan() {
     accountId: accountId, loanId: loanId,
     desc: descPrefix + party + (note ? ' — ' + note : ''), date: dateISO
   });
+  if (fee > 0) addLoanFeeTx(loanId, fee, accountId, dateISO, descPrefix + party);
   saveDB(); closeModal('modal-loan'); renderAll();
 }
 
@@ -3362,7 +3368,7 @@ function deleteLoan(loanId) {
   if (!loan) return;
   if (!confirm('حذف ' + loanLabel(loan) + ' و همه تراکنش‌های مرتبط با آن؟\n(' + loan.counterparty + ' — ' + toCurrency(loan.principal, loan.currency||'IRR') + ' ' + curLabel(loan.currency||'IRR') + ')')) return;
   DB.loans = DB.loans.filter(function(l){ return l.id!==loanId; });
-  DB.transactions = DB.transactions.filter(function(t){ return t.loanId!==loanId; });
+  DB.transactions = DB.transactions.filter(function(t){ return t.loanId!==loanId && t.feeFor!==loanId; });
   saveDB(); renderAll();
 }
 
@@ -3659,6 +3665,29 @@ function ensureLoanInterestCat() {
           DB.categories.find(function(c){ return normalizeFa(c.name) === normalizeFa('سود وام'); });
   if (!c) { c = { id: LOAN_INT_CAT_ID, name: 'سود وام', icon: '🏦' }; DB.categories.push(c); }
   return c.id;
+}
+
+// ── v1.39.0 (گزارش صادق): کارمزد بانکِ انتقالِ قرض — جدا از اصل قرض ──
+// کارمزد یک «پرداخت» عادی در دسته‌ی «کارمزد بانکی» است (قابل ویرایش)، با feeFor = شناسه‌ی قرض تا deleteLoan آن را هم پاک کند.
+var BANK_FEE_CAT_ID = 'cat_bankfee';
+function ensureBankFeeCat() {
+  var c = DB.categories.find(function(c){ return c.id === BANK_FEE_CAT_ID; }) ||
+          DB.categories.find(function(c){ return normalizeFa(c.name).indexOf(normalizeFa('کارمزد')) !== -1; });
+  if (!c) { c = { id: BANK_FEE_CAT_ID, name: 'کارمزد بانکی', icon: '🏦' }; DB.categories.push(c); }
+  return c.id;
+}
+function addLoanFeeTx(loanId, fee, accountId, dateISO, label) {
+  var t = { id: 'tx' + Date.now() + '_fee', type: 'expense', amount: fee, catId: ensureBankFeeCat(), accountId: accountId,
+            desc: 'کارمزد بانک — ' + label, date: dateISO, feeFor: loanId };
+  DB.transactions.push(t);
+  return t;
+}
+// مقدار فیلد کارمزد (خالی = ۰؛ نامعتبر = NaN)
+function loanFeeValue(inputId) {
+  var el = document.getElementById(inputId);
+  if (!el || !el.value.trim()) return 0;
+  var v = getNumericValue(inputId);
+  return (v && v > 0) ? v : (v === 0 ? 0 : NaN);
 }
 
 // هسته‌ی ثبت قسط — بدون saveDB/render تا از پیامک و ویرایش هم صدا زده شود.
@@ -7924,6 +7953,7 @@ function setupLoanLink(tx) {
   document.getElementById('edit-loan-mode').innerHTML = opts;
   document.getElementById('edit-loan-mode').value = '';
   document.getElementById('edit-loan-party').value = '';
+  document.getElementById('edit-loan-fee').value = '';
   updateLoanLinkUI();
 }
 
@@ -7937,6 +7967,9 @@ function updateLoanLinkUI() {
   newBox.style.display = 'none';
   repBox.style.display = 'none';
   hint.style.display   = 'none';
+  // v1.39.0: کارمزد فقط برای پولی که از حساب رفته (قرض دادن، پرداخت بدهی)
+  document.getElementById('edit-loan-fee-wrap').style.display = (mode === 'new-given' || mode === 'repay-taken') ? 'block' : 'none';
+  updateLoanFeeNote();
   btn.style.display    = mode ? 'block' : 'none';
   btn.textContent = '🤝 ثبت در دفتر قروض';
   if (!mode) return;
@@ -8003,6 +8036,18 @@ function updateLoanLinkUI() {
   hint.innerHTML = '💡 مبلغ این تراکنش به‌عنوان بازپرداخت ثبت می‌شود و از باقی‌مانده‌ی قرض کم می‌گردد.';
 }
 
+function updateLoanFeeNote() {
+  var note = document.getElementById('edit-loan-fee-note');
+  if (!note) return;
+  var fee = loanFeeValue('edit-loan-fee');
+  var amount = getNumericValue('edit-amount') || 0;
+  if (!fee || isNaN(fee) || !amount) { note.textContent = 'اگر پیامک بانک کارمزد را هم در مبلغ آورده، آن را این‌جا بنویسید تا جدا به‌عنوان «کارمزد بانکی» ثبت شود.'; return; }
+  var acc = DB.accounts.find(function(a){ return a.id === document.getElementById('edit-account').value; });
+  var cur = acc ? acc.currency : 'IRR';
+  note.innerHTML = fee >= amount ? '⚠️ کارمزد باید از مبلغ تراکنش کمتر باشد.'
+    : 'اصل: <b>' + toCurrency(amount - fee, cur) + '</b> ' + curLabel(cur) + ' — کارمزد: <b>' + toCurrency(fee, cur) + '</b> ' + curLabel(cur) + ' (پرداخت، دسته‌ی «کارمزد بانکی»)';
+}
+
 function applyLoanLink() {
   var mode = document.getElementById('edit-loan-mode').value;
   if (!mode) return;
@@ -8044,6 +8089,14 @@ function applyLoanLink() {
     return;
   }
 
+  // v1.39.0: کارمزد بانک داخل همین مبلغ (فقط قرض دادن و پرداخت بدهی)
+  var fee = (mode === 'new-given' || mode === 'repay-taken') ? loanFeeValue('edit-loan-fee') : 0;
+  if (isNaN(fee)) { alert('کارمزد معتبر نیست'); return; }
+  if (fee >= amount) { alert('کارمزد باید از مبلغ تراکنش کمتر باشد'); return; }
+  var total = amount;            // مبلغ پیامک/تراکنش = اصل + کارمزد
+  amount = total - fee;          // اصل قرض یا بازپرداخت
+  var feeLine = fee ? '\nکارمزد بانک: ' + toCurrency(fee, cur) + ' ' + curLabel(cur) + ' (پرداخت، دسته‌ی «کارمزد بانکی»)' : '';
+
   // ─── ثبت قرض جدید ───
   if (mode.indexOf('new-') === 0) {
     var party = document.getElementById('edit-loan-party').value.trim();
@@ -8051,7 +8104,7 @@ function applyLoanLink() {
     var lType = (mode === 'new-given') ? 'given' : 'taken';
     if (!confirm('این تراکنش به یک قرض جدید تبدیل شود؟\n\n' +
         (lType==='given' ? 'قرض به ' : 'قرض از ') + party + '\n' +
-        'مبلغ: ' + toCurrency(amount, cur) + ' ' + curLabel(cur))) return;
+        'مبلغ قرض: ' + toCurrency(amount, cur) + ' ' + curLabel(cur) + feeLine)) return;
 
     var loanId = 'loan' + Date.now();
     DB.loans.push({
@@ -8061,11 +8114,13 @@ function applyLoanLink() {
       status: 'open', note: tx.desc || '', repayments: []
     });
     tx.type = (lType === 'given') ? 'loan-given' : 'loan-taken';
+    tx.amount = amount;
     tx.loanId = loanId;
     tx.desc = (lType === 'given' ? 'قرض به ' : 'قرض از ') + party;
     delete tx.catId; delete tx.incCatId; delete tx.fundId; delete tx.group;
+    if (fee > 0) addLoanFeeTx(loanId, fee, tx.accountId, tx.date, tx.desc);
     saveDB(); closeModal('modal-edit-tx'); renderAll();
-    alert('✓ قرض جدید در دفتر قروض ثبت شد.');
+    alert('✓ قرض جدید در دفتر قروض ثبت شد.' + (fee ? '\nکارمزد جدا ثبت شد.' : ''));
     return;
   }
 
@@ -8082,16 +8137,18 @@ function applyLoanLink() {
   var isGiven = (loan.type === 'given');
   if (!confirm('این تراکنش به‌عنوان بازپرداخت ثبت شود؟\n\n' +
       loan.counterparty + '\nمبلغ: ' + toCurrency(amount, cur) + ' ' + curLabel(cur) +
-      '\nباقی‌مانده پس از ثبت: ' + toCurrency(loan.remaining - amount, cur) + ' ' + curLabel(cur))) return;
+      '\nباقی‌مانده پس از ثبت: ' + toCurrency(loan.remaining - amount, cur) + ' ' + curLabel(cur) + feeLine)) return;
 
   loan.remaining = Math.round((loan.remaining - amount) * 100) / 100;
   loan.repayments.push({ date: tx.date, amount: amount, accountId: tx.accountId });
   if (loan.remaining <= 0.001) { loan.remaining = 0; loan.status = 'settled'; }
 
   tx.type = isGiven ? 'loan-collected' : 'loan-repaid';
+  tx.amount = amount;
   tx.loanId = loan.id;
   tx.desc = (isGiven ? 'بازپرداخت از ' : 'پرداخت بدهی به ') + loan.counterparty;
   delete tx.catId; delete tx.incCatId; delete tx.fundId; delete tx.group;
+  if (fee > 0) addLoanFeeTx(loan.id, fee, tx.accountId, tx.date, tx.desc);
   saveDB(); closeModal('modal-edit-tx'); renderAll();
   alert('✓ بازپرداخت ثبت شد.' + (loan.status==='settled' ? '\nاین قرض تسویه شد. ✅' : ''));
 }
@@ -8958,13 +9015,17 @@ function updateDateHeader() {
 // ═══════════════════════════════════════
 var VERSION_URL = 'https://sadeghmajedi.github.io/PFM/version.json';
 var UPDATE_URL  = 'https://sadeghmajedi.github.io/PFM/';
-var CURRENT_VERSION = '1.38.3';
+var CURRENT_VERSION = '1.39.0';
 
 // ── تازه‌های نسخه (v1.14.0، همان الگوی Shakhes Planner v1.17.0) ──
 // با هر بالا رفتن نسخه، یک ورودی با همان شماره‌ی CURRENT_VERSION به ابتدای این آرایه اضافه کن؛
 // هر مورد یک جمله‌ی کوتاه فارسی برای کاربر، نه توضیح فنی. نسخه‌ی بدون ورودی پنجره‌ای باز نمی‌کند.
 // بعد از باز شدن قفل، ورودی‌های جدیدتر از pfm_seen_version یک بار نمایش داده می‌شوند.
 var WHATS_NEW = [
+  { v:'1.39.0', items:[
+    'هنگام قرض دادن یا پرداخت بدهی، کارمزد بانک را می‌توانید جدا وارد کنید: اصل مبلغ در دفتر قروض و کارمزد به‌عنوان پرداخت در دسته‌ی «کارمزد بانکی» ثبت می‌شود.',
+    'این امکان هم در «ثبت قرض» و هم در ویرایش تراکنش پیامکی (اتصال به دفتر قروض) هست.'
+  ]},
   { v:'1.38.3', items:[
     'اصلاح دوم صفحه‌ی سفید: اگر فونت اپ (از سایت گوگل) با اینترنت مختل نرسد، اپ دیگر منتظر آن نمی‌ماند و با فونت پیش‌فرض باز می‌شود.',
     'فونت اپ حالا روی گوشی ذخیره می‌شود تا بدون اینترنت هم درست دیده شود.'
@@ -9648,6 +9709,11 @@ setTimeout(function() {
       </div>
       <div id="edit-loan-repay" style="display:none;margin-top:8px;">
         <select class="form-select" id="edit-loan-target"></select>
+      </div>
+      <div id="edit-loan-fee-wrap" style="display:none;margin-top:8px;">
+        <label class="form-label">کارمزد بانک در همین مبلغ (اختیاری)</label>
+        <input type="text" inputmode="numeric" class="form-input" id="edit-loan-fee" placeholder="مثلاً کارمزد انتقال" oninput="sanitizeNumberInput(this);updateLoanFeeNote()">
+        <div id="edit-loan-fee-note" style="font-size:12px;color:var(--text-sub);margin-top:4px;"></div>
       </div>
       <div id="edit-loan-hint" class="hint-box" style="display:none;margin-top:8px;"></div>
       <button class="btn-secondary" id="edit-loan-btn" onclick="applyLoanLink()" style="display:none;margin-top:8px;">🤝 ثبت در دفتر قروض</button>
