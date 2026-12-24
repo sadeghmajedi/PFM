@@ -1,6 +1,6 @@
 // PFM Service Worker — پشتیبانی آفلاین
 // Copyright (c) 2026 Seyed Sadegh Majedi. All rights reserved. See LICENSE.
-var CACHE_NAME = 'pfm-cache-v1.39.0';
+var CACHE_NAME = 'pfm-cache-v1.39.1';
 var SHARE_CACHE = 'pfm-share';   // v1.20.0: متن اشتراک‌گذاری‌شده (اندروید) تا صفحه آن را بخواند
 var NET_TIMEOUT_MS = 4000;   // v1.38.2: حداکثر انتظار برای شبکه پیش از نشان دادن نسخه‌ی کش‌شده
 var CACHE_FILES = [
@@ -17,7 +17,8 @@ var CACHE_FILES = [
 self.addEventListener('install', function(event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function(cache) {
-      return cache.addAll(CACHE_FILES);
+      // v1.39.1: cache:'reload' تا فایل کهنه از کش HTTP وارد کش نسخه‌ی جدید نشود
+      return cache.addAll(CACHE_FILES.map(function(f) { return new Request(f, { cache: 'reload' }); }));
     }).then(function() {
       return self.skipWaiting();
     })
@@ -28,7 +29,7 @@ self.addEventListener('activate', function(event) {
   event.waitUntil(
     caches.keys().then(function(keys) {
       return Promise.all(
-        keys.filter(function(key) { return key !== CACHE_NAME && key !== SHARE_CACHE; })
+        keys.filter(function(key) { return key.indexOf('pfm-cache-') === 0 && key !== CACHE_NAME; })   // فقط کش‌های همین اپ
             .map(function(key) { return caches.delete(key); })
       );
     }).then(function() {
@@ -57,6 +58,8 @@ self.addEventListener('fetch', function(event) {
     );
     return;
   }
+
+  if (event.request.method === 'GET' && new URL(url).search.indexOf('?u=') === 0) return;   // v1.39.1: دریافت نسخه‌ی تازه (fetchNewVersion): همیشه مستقیم از شبکه، نه از کش و نه در کش
 
   // v1.23.0 — نرخ ارز: همیشه از شبکه و بدون کش (هر درخواست ?t= دارد و نباید کش را پر کند)
   if (url.indexOf('rates.json') !== -1) {

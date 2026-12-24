@@ -8999,6 +8999,7 @@ document.addEventListener('visibilitychange', function() {
   if (document.visibilityState !== 'visible') return;
   autoBackupTick();
   if (document.getElementById('mainApp').style.display === 'block') fxMaybeAutoUpdate(false);   // v1.23.0
+  if (Date.now() - lastUpdCheck > 600000) checkForUpdate();   // v1.39.1
 });
 
 // ═══════════════════════════════════════
@@ -9015,13 +9016,17 @@ function updateDateHeader() {
 // ═══════════════════════════════════════
 var VERSION_URL = 'https://sadeghmajedi.github.io/PFM/version.json';
 var UPDATE_URL  = 'https://sadeghmajedi.github.io/PFM/';
-var CURRENT_VERSION = '1.39.0';
+var CURRENT_VERSION = '1.39.1';
 
 // ── تازه‌های نسخه (v1.14.0، همان الگوی Shakhes Planner v1.17.0) ──
 // با هر بالا رفتن نسخه، یک ورودی با همان شماره‌ی CURRENT_VERSION به ابتدای این آرایه اضافه کن؛
 // هر مورد یک جمله‌ی کوتاه فارسی برای کاربر، نه توضیح فنی. نسخه‌ی بدون ورودی پنجره‌ای باز نمی‌کند.
 // بعد از باز شدن قفل، ورودی‌های جدیدتر از pfm_seen_version یک بار نمایش داده می‌شوند.
 var WHATS_NEW = [
+  { v:'1.39.1', items:[
+    'به‌روزرسانی مطمئن‌تر شد: نسخه‌ی جدید بی‌اجازه وسط کار بارگذاری نمی‌شود و اپ با اینترنت ضعیف سالم می‌ماند.',
+    'پیام «نسخه شما به‌روز است» فقط بعد از پاسخ واقعی سرور نمایش داده می‌شود؛ بدون اینترنت، اپ اعلام می‌کند که بررسی انجام نشد.'
+  ]},
   { v:'1.39.0', items:[
     'هنگام قرض دادن یا پرداخت بدهی، کارمزد بانک را می‌توانید جدا وارد کنید: اصل مبلغ در دفتر قروض و کارمزد به‌عنوان پرداخت در دسته‌ی «کارمزد بانکی» ثبت می‌شود.',
     'این امکان هم در «ثبت قرض» و هم در ویرایش تراکنش پیامکی (اتصال به دفتر قروض) هست.'
@@ -9487,42 +9492,60 @@ if ('serviceWorker' in navigator) {
     });
   });
 
-  // وقتی SW جدید کنترل صفحه را به‌دست می‌گیرد، یک‌بار صفحه را رفرش کن
-  // تا index.html تازه (با نسخه‌ی درست) بلافاصله لود شود.
-  var swControllerReloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', function() {
-    if (swControllerReloaded) return;
-    swControllerReloaded = true;
-    window.location.reload();
+  /* v1.39.1: صفحه بی‌اجازه وسط کار بارگذاری نمی‌شود. controllerchange پیش از پاک شدن کش قبلی می‌آید،
+     پس تا پایان activate صبر کن؛ اگر کش همین نسخه هست، صفحه از قبل تازه است. */
+  var hadSW = !!navigator.serviceWorker.controller, swReloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (!hadSW) { hadSW = true; return; }
+    var w = navigator.serviceWorker.controller;
+    if (!w || swReloading) return;
+    new Promise(function (ok) {
+      if (w.state === 'activated') return ok();
+      w.addEventListener('statechange', function () { if (w.state === 'activated') ok(); });
+    }).then(function () { return caches.has('pfm-cache-v' + CURRENT_VERSION); }).then(function (current) {
+      if (current || swReloading) return;
+      if (!document.getElementById('splash').classList.contains('out')) { swReloading = true; window.location.reload(); return; }
+      updReady = true;
+      showUpdateBadge('');
+      document.getElementById('updateFab').textContent = '🔄 نسخه جدید آماده است';
+    });
   });
 }
 
-function manualUpdateCheck() {
-  checkForUpdate();
-  setTimeout(function() {
-    var fab = document.getElementById('updateFab');
-    if (!fab || fab.style.display==='none') alert('نسخه شما به‌روز است ✓');
-  }, 3000);
-}
+var updReady = false;    // v1.39.1: نسخه‌ی تازه نصب شده و فقط بارگذاری مجدد می‌خواهد
+var lastUpdCheck = 0;
+function manualUpdateCheck() { checkForUpdate(true); }
 
-function checkForUpdate() {
-  if (!navigator.onLine) return;
+// v1.39.1: پیام «به‌روز است» فقط بعد از پاسخ معتبر سرور
+function checkForUpdate(manual) {
+  if (!navigator.onLine) {
+    if (manual) alert('⚠️ بررسی انجام نشد؛ اتصال اینترنت را بررسی کنید.');
+    return;
+  }
+  lastUpdCheck = Date.now();
   if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
     navigator.serviceWorker.getRegistration().then(function(reg) {
-      if (reg) reg.update();
+      if (reg) return reg.update();
     }).catch(function() {});
   }
-  fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' })
-    .then(function(res) { return res.ok ? res.json() : null; })
+  var ac = new AbortController(), timer = setTimeout(function() { ac.abort(); }, 10000);
+  fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-store', signal: ac.signal })
+    .then(function(res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
     .then(function(data) {
+      clearTimeout(timer);
       var serverVer = data && data.version ? data.version : null;
-      if (!serverVer) return;
+      if (!serverVer) throw new Error('no version');
       // ذخیره نسخه جدید در localStorage
       localStorage.setItem('pfm_version', serverVer);
-      // فقط اگر نسخه سرور از نسخه فعلی اپ جدیدتر بود
-      if (serverVer !== CURRENT_VERSION) { showUpdateBadge(data.date||''); }
+      if (serverVer !== CURRENT_VERSION) {
+        showUpdateBadge(data.date||'');
+        if (manual) alert('نسخه ' + toFa(serverVer) + ' موجود است؛ دکمه‌ی سبز «نسخه جدید» پایین صفحه را بزنید.');
+      } else if (manual) alert('نسخه شما به‌روز است ✓');
     })
-    .catch(function() {});
+    .catch(function() {
+      clearTimeout(timer);
+      if (manual) alert('⚠️ بررسی انجام نشد؛ سرور پاسخ نداد. کمی بعد دوباره امتحان کنید.');
+    });
 }
 
 function showUpdateBadge(date) {
@@ -9530,32 +9553,36 @@ function showUpdateBadge(date) {
   if (fab) { fab.style.display='flex'; fab.title='نسخه جدید '+date+' موجود است'; }
 }
 
+/* نسخه‌ی تازه اول کامل دریافت و بعد جایگزین می‌شود؛ ثبت Service Worker و کش اپ‌های دیگر دست نمی‌خورد */
+function fetchNewVersion() {
+  var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 10000);
+  return fetch('./index.html?u=' + Date.now(), { cache: 'no-store', signal: c.signal }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.blob();
+  }).then(function (b) {
+    clearTimeout(t);
+    if (!('caches' in window)) return;
+    return caches.keys().then(function (ks) {
+      return Promise.all(ks.filter(function (k) { return k.indexOf('pfm-cache-') === 0; }).map(function (k) {
+        return caches.open(k).then(function (x) {
+          return Promise.all(['./', './index.html'].map(function (u) {
+            return x.put(u, new Response(b, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+          }));
+        });
+      }));
+    });
+  }).catch(function (e) { clearTimeout(t); throw e; });
+}
 function doUpdate() {
   if (!confirm('نسخه جدید نصب شود؟')) return;
   saveDB();
+  if (updReady) { window.location.reload(); return; }
   var btn = document.getElementById('updateFab');
   if (btn) { btn.textContent = '⏳ در حال بروزرسانی...'; btn.style.pointerEvents = 'none'; }
-
-  function forceReload() {
-    if ('caches' in window) {
-      caches.keys().then(function(names) {
-        Promise.all(names.map(function(n){ return caches.delete(n); })).then(function() {
-          window.location.href = UPDATE_URL + '?v=' + Date.now();
-        });
-      });
-    } else {
-      window.location.href = UPDATE_URL + '?v=' + Date.now();
-    }
-  }
-
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistrations().then(function(regs) {
-      var unregisterPromises = regs.map(function(r) { return r.unregister(); });
-      Promise.all(unregisterPromises).then(forceReload).catch(forceReload);
-    }).catch(forceReload);
-  } else {
-    forceReload();
-  }
+  fetchNewVersion().then(function() { window.location.reload(); }).catch(function() {
+    if (btn) { btn.textContent = '🔄 نسخه جدید — به‌روزرسانی'; btn.style.pointerEvents = ''; }
+    alert('⚠️ دریافت نسخه جدید انجام نشد؛ نسخه‌ی فعلی سر جایش است. کمی بعد دوباره امتحان کنید.');
+  });
 }
 // ═══════════════════════════════════════
 // INIT
