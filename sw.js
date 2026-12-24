@@ -1,6 +1,6 @@
 // PFM Service Worker — پشتیبانی آفلاین
 // Copyright (c) 2026 Seyed Sadegh Majedi. All rights reserved. See LICENSE.
-var CACHE_NAME = 'pfm-cache-v1.39.1';
+var CACHE_NAME = 'pfm-cache-v1.39.2';
 var SHARE_CACHE = 'pfm-share';   // v1.20.0: متن اشتراک‌گذاری‌شده (اندروید) تا صفحه آن را بخواند
 var NET_TIMEOUT_MS = 4000;   // v1.38.2: حداکثر انتظار برای شبکه پیش از نشان دادن نسخه‌ی کش‌شده
 var CACHE_FILES = [
@@ -125,12 +125,15 @@ self.addEventListener('fetch', function(event) {
   });
   var fromCache = function() {
     return caches.match(req).then(function(cached) {
-      return cached || caches.match('./index.html');
+      return cached || (req.mode === 'navigate' ? caches.match('./index.html') : undefined);   // v1.39.2: HTML فقط برای خود صفحه
     });
   };
   event.respondWith(new Promise(function(resolve) {
     net.then(function(r) {
-      if (!settled) { settled = true; resolve(r); }
+      if (settled) return;
+      if (r.status < 400 || new URL(url).origin !== self.location.origin) { settled = true; resolve(r); return; }
+      // v1.39.2: خطای سرور (مثل 503) هم مثل قطع شبکه است؛ اگر کش سالم هست همان باز شود
+      fromCache().then(function(c) { if (!settled) { settled = true; resolve(c || r); } });
     }, function() {
       fromCache().then(function(c) { if (!settled) { settled = true; resolve(c || Response.error()); } });
     });
